@@ -1,6 +1,7 @@
 package sessionrun
 
 import (
+	"reflect"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -105,4 +106,107 @@ func TestConfirmBlock_ResetsRemainingTime(t *testing.T) {
 			t.Errorf("GetRemainingTime()=%v, want %v", got, want)
 		}
 	})
+}
+
+func TestGetState(t *testing.T) {
+	tests := []struct {
+		name        string
+		elapsed     func(d time.Duration) time.Duration
+		displayTime func(d time.Duration) time.Duration
+		phase       SessionPhase
+		canSkip     bool
+		canConfirm  bool
+		canPause    bool
+	}{
+		{
+			name: "running",
+			elapsed: func(d time.Duration) time.Duration {
+				return 0
+			},
+			displayTime: func(d time.Duration) time.Duration {
+				return d
+			},
+			phase:    Running,
+			canSkip:  true,
+			canPause: true,
+		},
+		{
+			name: "awaiting confirmation",
+			elapsed: func(d time.Duration) time.Duration {
+				return d
+			},
+			displayTime: func(d time.Duration) time.Duration {
+				return 5 * time.Second
+			},
+			phase:      AwaitingConfirmation,
+			canConfirm: true,
+		},
+		{
+			name: "awaiting confirmation countdown",
+			elapsed: func(d time.Duration) time.Duration {
+				return d + 2*time.Second
+			},
+			displayTime: func(d time.Duration) time.Duration {
+				return 3 * time.Second
+			},
+			phase:      AwaitingConfirmation,
+			canConfirm: true,
+		},
+		{
+			name: "overtime starts",
+			elapsed: func(d time.Duration) time.Duration {
+				return d + 5*time.Second
+			},
+			displayTime: func(d time.Duration) time.Duration {
+				return 0
+			},
+			phase:      Overtime,
+			canConfirm: true,
+			canPause:   true,
+		},
+		{
+			name: "overtime increases",
+			elapsed: func(d time.Duration) time.Duration {
+				return d + 10*time.Second
+			},
+			displayTime: func(d time.Duration) time.Duration {
+				return 5 * time.Second
+			},
+			phase:      Overtime,
+			canConfirm: true,
+			canPause:   true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				session, template := initializeSession(t)
+
+				block := template.GetBlocks()[0]
+				duration := block.GetDuration()
+
+				session.Start()
+				time.Sleep(tt.elapsed(duration))
+
+				want := SessionState{
+					ActiveBlock: block,
+					DisplayTime: tt.displayTime(duration),
+					Phase:       tt.phase,
+					CanSkip:     tt.canSkip,
+					CanConfirm:  tt.canConfirm,
+					CanPause:    tt.canPause,
+				}
+
+				got := session.GetState()
+
+				if !reflect.DeepEqual(got, want) {
+					t.Errorf(
+						"GetState() = %+v, want %+v",
+						got, want,
+					)
+				}
+			})
+		})
+	}
 }

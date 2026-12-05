@@ -25,6 +25,28 @@ type SessionRun struct {
 	activeIndex    int
 	ended          bool
 	stats          SessionStatistics
+	state          SessionPhase
+}
+
+type SessionPhase string
+
+var (
+	Idle                 SessionPhase = "Idle"
+	Running              SessionPhase = "Running"
+	AwaitingConfirmation SessionPhase = "AwaitingConfirmation"
+	Paused               SessionPhase = "Paused"
+	Overtime             SessionPhase = "Overtime"
+	Ended                SessionPhase = "Ended"
+)
+
+type SessionState struct {
+	ActiveBlock sessiontemplate.Block
+	DisplayTime time.Duration
+	Phase       SessionPhase
+
+	CanSkip    bool
+	CanConfirm bool
+	CanPause   bool
 }
 
 func CreateSessionRun(sessionTemplate sessiontemplate.SessionTemplate) (SessionRun, error) {
@@ -37,22 +59,68 @@ func CreateSessionRun(sessionTemplate sessiontemplate.SessionTemplate) (SessionR
 		id:          id,
 		activeIndex: 0,
 		blocks:      sessionTemplate.GetBlocks(),
+		state:       Idle,
 	}
 	return sessionRun, nil
 }
 
 func (s *SessionRun) Start() {
+	s.state = Running
 	s.blockStartTime = time.Now()
 }
 
 func (s *SessionRun) Pause() {
+	s.state = Paused
 	s.pauseStartTime = time.Now()
 }
 
 func (s *SessionRun) Resume() {
+	s.state = Running
 	s.stats.totalPauseTime += time.Since(s.pauseStartTime)
 	s.blockStartTime = s.blockStartTime.Add(time.Since(s.pauseStartTime))
 	s.pauseStartTime = time.Time{}
+}
+
+func (s *SessionRun) GetState() SessionState {
+	if s.state == Idle || s.state == Ended {
+		return SessionState{
+			Phase: s.state,
+		}
+	}
+
+	activeBlock := s.blocks[s.activeIndex]
+	phase := Running
+
+	now := time.Now()
+
+	if !s.pauseStartTime.IsZero() {
+		phase = Paused
+		now = s.pauseStartTime
+	}
+
+	displayTime := activeBlock.GetDuration() - now.Sub(s.blockStartTime)
+
+	if displayTime <= 0 && displayTime > -5*time.Second && phase != Paused {
+		phase = AwaitingConfirmation
+		displayTime = 5*time.Second + displayTime
+	} else if displayTime <= -5*time.Second && phase != Paused {
+		phase = Overtime
+		displayTime = -displayTime - 5*time.Second
+	}
+
+	canSkip := phase == Running
+	canConfirm := phase == AwaitingConfirmation || phase == Overtime
+	canPause := phase == Running || phase == Overtime
+
+	return SessionState{
+		ActiveBlock: activeBlock,
+		Phase:       phase,
+		DisplayTime: displayTime,
+
+		CanSkip:    canSkip,
+		CanConfirm: canConfirm,
+		CanPause:   canPause,
+	}
 }
 
 func (s *SessionRun) GetRemainingTime() (time.Duration, error) {
