@@ -211,76 +211,130 @@ func TestGetState(t *testing.T) {
 	}
 }
 
-func TestGetState_PauseDuringRunning(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		session, template := initializeSession(t)
+func TestGetState_PauseAndResume(t *testing.T) {
+	tests := []struct {
+		name        string
+		scenario    func(t *testing.T, s *SessionRun, d time.Duration)
+		displayTime func(d time.Duration) time.Duration
+		phase       SessionPhase
+		canSkip     bool
+		canConfirm  bool
+		canPause    bool
+	}{
+		{
+			name: "pause during running",
+			scenario: func(t *testing.T, s *SessionRun, d time.Duration) {
+				time.Sleep(d / 2)
 
-		block := template.GetBlocks()[0]
-		duration := block.GetDuration()
+				if err := s.Pause(); err != nil {
+					t.Fatal(err)
+				}
 
-		session.Start()
+				time.Sleep(d / 2)
+			},
+			displayTime: func(d time.Duration) time.Duration {
+				return d / 2
+			},
+			phase: Paused,
+		},
+		{
+			name: "resume during running",
+			scenario: func(t *testing.T, s *SessionRun, d time.Duration) {
+				time.Sleep(d / 2)
 
-		time.Sleep(duration / 2)
+				if err := s.Pause(); err != nil {
+					t.Fatal(err)
+				}
 
-		session.Pause()
+				time.Sleep(d / 2)
 
-		time.Sleep(duration / 2)
+				if err := s.Resume(); err != nil {
+					t.Fatal(err)
+				}
 
-		want := SessionState{
-			ActiveBlock: block,
-			DisplayTime: duration / 2,
-			Phase:       Paused,
-			CanSkip:     false,
-			CanConfirm:  false,
-			CanPause:    false,
-		}
+				time.Sleep(d / 3)
+			},
+			displayTime: func(d time.Duration) time.Duration {
+				return d - d/2 - d/3
+			},
+			phase:    Running,
+			canSkip:  true,
+			canPause: true,
+		},
+		{
+			name: "pause during overtime",
+			scenario: func(t *testing.T, s *SessionRun, d time.Duration) {
+				time.Sleep(d + 8*time.Second)
 
-		got := session.GetState()
+				if err := s.Pause(); err != nil {
+					t.Fatal(err)
+				}
 
-		if !reflect.DeepEqual(got, want) {
-			t.Errorf(
-				"GetState() = %+v, want %+v",
-				got, want,
-			)
-		}
-	})
-}
+				time.Sleep(d / 2)
+			},
+			displayTime: func(d time.Duration) time.Duration {
+				return 3 * time.Second
+			},
+			phase: Paused,
+		},
+		{
+			name: "resume during overtime",
+			scenario: func(t *testing.T, s *SessionRun, d time.Duration) {
+				time.Sleep(d + 5*time.Second)
 
-func TestGetState_ResumeAfterPause(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		session, template := initializeSession(t)
+				if err := s.Pause(); err != nil {
+					t.Fatal(err)
+				}
 
-		block := template.GetBlocks()[0]
-		duration := block.GetDuration()
+				time.Sleep(d / 2)
 
-		session.Start()
+				if err := s.Resume(); err != nil {
+					t.Fatal(err)
+				}
 
-		time.Sleep(duration / 2)
+				time.Sleep(5 * time.Second)
+			},
+			displayTime: func(d time.Duration) time.Duration {
+				return 5 * time.Second
+			},
+			phase:      Overtime,
+			canConfirm: true,
+			canPause:   true,
+		},
+	}
 
-		session.Pause()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				session, template := initializeSession(t)
 
-		time.Sleep(duration / 2)
+				block := template.GetBlocks()[0]
+				duration := block.GetDuration()
 
-		session.Resume()
+				if err := session.Start(); err != nil {
+					t.Fatal(err)
+				}
 
-		time.Sleep(duration / 3)
+				tt.scenario(t, &session, duration)
 
-		want := SessionState{
-			ActiveBlock: block,
-			DisplayTime: duration/2 - duration/3,
-			Phase:       Running,
-			CanSkip:     true,
-			CanConfirm:  false,
-			CanPause:    true,
-		}
+				want := SessionState{
+					ActiveBlock: block,
+					DisplayTime: tt.displayTime(duration),
+					Phase:       tt.phase,
+					CanSkip:     tt.canSkip,
+					CanConfirm:  tt.canConfirm,
+					CanPause:    tt.canPause,
+				}
 
-		got := session.GetState()
+				got := session.GetState()
 
-		if !reflect.DeepEqual(got, want) {
-			t.Errorf(
-				"GetState() = %+v, want %+v",
-				got, want,
-			)
-		}
-	})
+				if !reflect.DeepEqual(got, want) {
+					t.Errorf(
+						"GetState() = %+v, want %+v",
+						got, want,
+					)
+				}
+			})
+		})
+	}
 }

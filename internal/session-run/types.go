@@ -24,7 +24,7 @@ type SessionRun struct {
 
 type SessionPhase string
 
-var (
+const (
 	Idle                 SessionPhase = "Idle"
 	Running              SessionPhase = "Running"
 	AwaitingConfirmation SessionPhase = "AwaitingConfirmation"

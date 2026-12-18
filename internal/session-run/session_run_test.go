@@ -20,6 +20,20 @@ func TestCreateSessionRun_ActiveBlockIsFirstInBlocks(t *testing.T) {
 	}
 }
 
+func TestStart_RejectsNonIdlePhase(t *testing.T) {
+	session, sessionTemplate := initializeSession(t)
+
+	if err := session.Start(); err != nil {
+		t.Fatal("session.Start() returned error")
+	}
+
+	confirmAllBlocks(t, &session, &sessionTemplate)
+
+	if err := session.Start(); !errors.Is(err, ErrInvalidPhaseTransfer) {
+		t.Errorf("session.Start()=%v, want %v", err, ErrInvalidPhaseTransfer)
+	}
+}
+
 func TestConfirmBlock_ChangesAfterConfirm(t *testing.T) {
 	session, sessionTemplate := initializeSession(t)
 
@@ -135,7 +149,7 @@ func TestResume_RejectsRunningSession(t *testing.T) {
 		t.Fatal("Resume returned error unexpectedly")
 	}
 
-	if err := session.Resume(); !errors.Is(err, ErrInvalidPhaseTransfer) {
-		t.Errorf("session.Resume()=%v, want %v", err, ErrInvalidPhaseTransfer)
+	if err := session.Resume(); !errors.Is(err, ErrSessionNotPaused) {
+		t.Errorf("session.Resume()=%v, want %v", err, ErrSessionNotPaused)
 	}
 }

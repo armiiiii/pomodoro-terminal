@@ -8,6 +8,7 @@ import (
 
 var (
 	ErrInvalidPhaseTransfer = errors.New("invalid state transfer prevented")
+	ErrSessionNotPaused     = errors.New("resuming session is only allowed in paused phase")
 	ErrSessionEnded         = errors.New("session already ended")
 )
 

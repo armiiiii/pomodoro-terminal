@@ -22,13 +22,18 @@ func CreateSessionRun(sessionTemplate sessiontemplate.SessionTemplate) (SessionR
 	return sessionRun, nil
 }
 
-func (s *SessionRun) Start() {
+func (s *SessionRun) Start() error {
+	if s.phase != Idle {
+		return NewErrInvalidPhaseTransfer(s.phase, Running)
+	}
 	s.phase = Running
 	s.blockStartTime = time.Now()
+	return nil
 }
 
 func (s *SessionRun) Pause() error {
-	if err := checkStateTransferMatrix(s.phase, Paused); err != nil {
+	phase := s.GetState().Phase
+	if err := checkStateTransferMatrix(phase, Paused); err != nil {
 		return err
 	}
 	s.phase = Paused
@@ -37,8 +42,8 @@ func (s *SessionRun) Pause() error {
 }
 
 func (s *SessionRun) Resume() error {
-	if err := checkStateTransferMatrix(s.phase, Running); err != nil {
-		return err
+	if s.phase != Paused {
+		return ErrSessionNotPaused
 	}
 	s.phase = Running
 	s.stats.totalPauseTime += time.Since(s.pauseStartTime)
@@ -60,18 +65,21 @@ func (s *SessionRun) GetState() SessionState {
 	now := time.Now()
 
 	if !s.pauseStartTime.IsZero() {
-		phase = Paused
 		now = s.pauseStartTime
 	}
 
 	displayTime := activeBlock.GetDuration() - now.Sub(s.blockStartTime)
 
-	if displayTime <= 0 && displayTime > -5*time.Second && phase != Paused {
+	if displayTime <= 0 && displayTime > -5*time.Second {
 		phase = AwaitingConfirmation
 		displayTime = 5*time.Second + displayTime
-	} else if displayTime <= -5*time.Second && phase != Paused {
+	} else if displayTime <= -5*time.Second {
 		phase = Overtime
 		displayTime = -displayTime - 5*time.Second
+	}
+
+	if !s.pauseStartTime.IsZero() {
+		phase = Paused
 	}
 
 	canSkip := phase == Running
