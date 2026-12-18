@@ -117,8 +117,8 @@ func TestPause_RejectsPausedSession(t *testing.T) {
 		t.Fatal("Pause returned error unexpectedly")
 	}
 
-	if err := session.Pause(); !errors.Is(err, ErrSessionPaused) {
-		t.Errorf("session.Pause()=%v, want %v", err, ErrSessionPaused)
+	if err := session.Pause(); !errors.Is(err, ErrInvalidPhaseTransfer) {
+		t.Errorf("session.Pause()=%v, want %v", err, ErrInvalidPhaseTransfer)
 	}
 }
 
@@ -135,7 +135,7 @@ func TestResume_RejectsRunningSession(t *testing.T) {
 		t.Fatal("Resume returned error unexpectedly")
 	}
 
-	if err := session.Resume(); !errors.Is(err, ErrSessionRunning) {
-		t.Errorf("session.Resume()=%v, want %v", err, ErrSessionRunning)
+	if err := session.Resume(); !errors.Is(err, ErrInvalidPhaseTransfer) {
+		t.Errorf("session.Resume()=%v, want %v", err, ErrInvalidPhaseTransfer)
 	}
 }

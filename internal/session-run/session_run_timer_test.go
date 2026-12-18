@@ -218,8 +218,69 @@ func TestGetState_PauseDuringRunning(t *testing.T) {
 		block := template.GetBlocks()[0]
 		duration := block.GetDuration()
 
+		session.Start()
+
 		time.Sleep(duration / 2)
 
 		session.Pause()
+
+		time.Sleep(duration / 2)
+
+		want := SessionState{
+			ActiveBlock: block,
+			DisplayTime: duration / 2,
+			Phase:       Paused,
+			CanSkip:     false,
+			CanConfirm:  false,
+			CanPause:    false,
+		}
+
+		got := session.GetState()
+
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf(
+				"GetState() = %+v, want %+v",
+				got, want,
+			)
+		}
+	})
+}
+
+func TestGetState_ResumeAfterPause(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		session, template := initializeSession(t)
+
+		block := template.GetBlocks()[0]
+		duration := block.GetDuration()
+
+		session.Start()
+
+		time.Sleep(duration / 2)
+
+		session.Pause()
+
+		time.Sleep(duration / 2)
+
+		session.Resume()
+
+		time.Sleep(duration / 3)
+
+		want := SessionState{
+			ActiveBlock: block,
+			DisplayTime: duration/2 - duration/3,
+			Phase:       Running,
+			CanSkip:     true,
+			CanConfirm:  false,
+			CanPause:    true,
+		}
+
+		got := session.GetState()
+
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf(
+				"GetState() = %+v, want %+v",
+				got, want,
+			)
+		}
 	})
 }

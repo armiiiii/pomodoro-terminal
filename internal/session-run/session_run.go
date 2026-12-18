@@ -1,54 +1,11 @@
 package sessionrun
 
 import (
-	"errors"
 	sessiontemplate "pomodoro/internal/session-template"
 	"time"
 
 	"github.com/google/uuid"
 )
-
-var (
-	ErrSessionRunning = errors.New("session already running")
-	ErrSessionPaused  = errors.New("session already paused")
-	ErrSessionEnded   = errors.New("session already ended")
-)
-
-type SessionStatistics struct {
-	skippedBlocks  []sessiontemplate.Block
-	totalPauseTime time.Duration
-}
-
-type SessionRun struct {
-	id             uuid.UUID
-	blocks         []sessiontemplate.Block
-	blockStartTime time.Time
-	pauseStartTime time.Time
-	activeIndex    int
-	stats          SessionStatistics
-	state          SessionPhase
-}
-
-type SessionPhase string
-
-var (
-	Idle                 SessionPhase = "Idle"
-	Running              SessionPhase = "Running"
-	AwaitingConfirmation SessionPhase = "AwaitingConfirmation"
-	Paused               SessionPhase = "Paused"
-	Overtime             SessionPhase = "Overtime"
-	Ended                SessionPhase = "Ended"
-)
-
-type SessionState struct {
-	ActiveBlock sessiontemplate.Block
-	DisplayTime time.Duration
-	Phase       SessionPhase
-
-	CanSkip    bool
-	CanConfirm bool
-	CanPause   bool
-}
 
 func CreateSessionRun(sessionTemplate sessiontemplate.SessionTemplate) (SessionRun, error) {
 	id, err := uuid.NewRandom()
@@ -60,30 +17,30 @@ func CreateSessionRun(sessionTemplate sessiontemplate.SessionTemplate) (SessionR
 		id:          id,
 		activeIndex: 0,
 		blocks:      sessionTemplate.GetBlocks(),
-		state:       Idle,
+		phase:       Idle,
 	}
 	return sessionRun, nil
 }
 
 func (s *SessionRun) Start() {
-	s.state = Running
+	s.phase = Running
 	s.blockStartTime = time.Now()
 }
 
 func (s *SessionRun) Pause() error {
-	if s.state == Paused {
-		return ErrSessionPaused
+	if err := checkStateTransferMatrix(s.phase, Paused); err != nil {
+		return err
 	}
-	s.state = Paused
+	s.phase = Paused
 	s.pauseStartTime = time.Now()
 	return nil
 }
 
 func (s *SessionRun) Resume() error {
-	if s.state == Running {
-		return ErrSessionRunning
+	if err := checkStateTransferMatrix(s.phase, Running); err != nil {
+		return err
 	}
-	s.state = Running
+	s.phase = Running
 	s.stats.totalPauseTime += time.Since(s.pauseStartTime)
 	s.blockStartTime = s.blockStartTime.Add(time.Since(s.pauseStartTime))
 	s.pauseStartTime = time.Time{}
@@ -91,9 +48,9 @@ func (s *SessionRun) Resume() error {
 }
 
 func (s *SessionRun) GetState() SessionState {
-	if s.state == Idle || s.state == Ended {
+	if s.phase == Idle || s.phase == Ended {
 		return SessionState{
-			Phase: s.state,
+			Phase: s.phase,
 		}
 	}
 
@@ -148,7 +105,7 @@ func (s *SessionRun) GetRemainingTime() (time.Duration, error) {
 }
 
 func (s *SessionRun) ConfirmBlock() error {
-	if s.state == Ended {
+	if s.phase == Ended {
 		return ErrSessionEnded
 	}
 
@@ -171,7 +128,7 @@ func (s *SessionRun) SkipBlock() error {
 }
 
 func (s *SessionRun) GetActiveBlock() (sessiontemplate.Block, error) {
-	if s.state == Ended {
+	if s.phase == Ended {
 		return sessiontemplate.Block{}, ErrSessionEnded
 	}
 	return s.blocks[s.activeIndex], nil
@@ -179,7 +136,7 @@ func (s *SessionRun) GetActiveBlock() (sessiontemplate.Block, error) {
 
 func (s *SessionRun) advanceBlocks() {
 	if s.isLastBlock() {
-		s.state = Ended
+		s.phase = Ended
 		return
 	}
 	s.activeIndex++
@@ -191,7 +148,7 @@ func (s *SessionRun) isLastBlock() bool {
 }
 
 func (s *SessionRun) IsEnded() bool {
-	return s.state == Ended
+	return s.phase == Ended
 }
 
 func (s *SessionRun) GetStats() SessionStatistics {
