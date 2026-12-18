@@ -210,3 +210,16 @@ func TestGetState(t *testing.T) {
 		})
 	}
 }
+
+func TestGetState_PauseDuringRunning(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		session, template := initializeSession(t)
+
+		block := template.GetBlocks()[0]
+		duration := block.GetDuration()
+
+		time.Sleep(duration / 2)
+
+		session.Pause()
+	})
+}

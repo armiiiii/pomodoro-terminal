@@ -9,7 +9,9 @@ import (
 )
 
 var (
-	ErrSessionEnded = errors.New("session already ended")
+	ErrSessionRunning = errors.New("session already running")
+	ErrSessionPaused  = errors.New("session already paused")
+	ErrSessionEnded   = errors.New("session already ended")
 )
 
 type SessionStatistics struct {
@@ -23,7 +25,6 @@ type SessionRun struct {
 	blockStartTime time.Time
 	pauseStartTime time.Time
 	activeIndex    int
-	ended          bool
 	stats          SessionStatistics
 	state          SessionPhase
 }
@@ -69,16 +70,24 @@ func (s *SessionRun) Start() {
 	s.blockStartTime = time.Now()
 }
 
-func (s *SessionRun) Pause() {
+func (s *SessionRun) Pause() error {
+	if s.state == Paused {
+		return ErrSessionPaused
+	}
 	s.state = Paused
 	s.pauseStartTime = time.Now()
+	return nil
 }
 
-func (s *SessionRun) Resume() {
+func (s *SessionRun) Resume() error {
+	if s.state == Running {
+		return ErrSessionRunning
+	}
 	s.state = Running
 	s.stats.totalPauseTime += time.Since(s.pauseStartTime)
 	s.blockStartTime = s.blockStartTime.Add(time.Since(s.pauseStartTime))
 	s.pauseStartTime = time.Time{}
+	return nil
 }
 
 func (s *SessionRun) GetState() SessionState {
@@ -139,7 +148,7 @@ func (s *SessionRun) GetRemainingTime() (time.Duration, error) {
 }
 
 func (s *SessionRun) ConfirmBlock() error {
-	if s.ended {
+	if s.state == Ended {
 		return ErrSessionEnded
 	}
 
@@ -162,7 +171,7 @@ func (s *SessionRun) SkipBlock() error {
 }
 
 func (s *SessionRun) GetActiveBlock() (sessiontemplate.Block, error) {
-	if s.ended {
+	if s.state == Ended {
 		return sessiontemplate.Block{}, ErrSessionEnded
 	}
 	return s.blocks[s.activeIndex], nil
@@ -170,7 +179,7 @@ func (s *SessionRun) GetActiveBlock() (sessiontemplate.Block, error) {
 
 func (s *SessionRun) advanceBlocks() {
 	if s.isLastBlock() {
-		s.ended = true
+		s.state = Ended
 		return
 	}
 	s.activeIndex++
@@ -182,7 +191,7 @@ func (s *SessionRun) isLastBlock() bool {
 }
 
 func (s *SessionRun) IsEnded() bool {
-	return s.ended
+	return s.state == Ended
 }
 
 func (s *SessionRun) GetStats() SessionStatistics {

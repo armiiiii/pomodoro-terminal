@@ -107,3 +107,35 @@ func TestSkipBlock_RejectsSkippingAfterLastBlock(t *testing.T) {
 		t.Errorf("SkipBlock() = %v, expected %v", err, ErrSessionEnded)
 	}
 }
+
+func TestPause_RejectsPausedSession(t *testing.T) {
+	session, _ := initializeSession(t)
+
+	session.Start()
+
+	if err := session.Pause(); err != nil {
+		t.Fatal("Pause returned error unexpectedly")
+	}
+
+	if err := session.Pause(); !errors.Is(err, ErrSessionPaused) {
+		t.Errorf("session.Pause()=%v, want %v", err, ErrSessionPaused)
+	}
+}
+
+func TestResume_RejectsRunningSession(t *testing.T) {
+	session, _ := initializeSession(t)
+
+	session.Start()
+
+	if err := session.Pause(); err != nil {
+		t.Fatal("Pause returned error unexpectedly")
+	}
+
+	if err := session.Resume(); err != nil {
+		t.Fatal("Resume returned error unexpectedly")
+	}
+
+	if err := session.Resume(); !errors.Is(err, ErrSessionRunning) {
+		t.Errorf("session.Resume()=%v, want %v", err, ErrSessionRunning)
+	}
+}
